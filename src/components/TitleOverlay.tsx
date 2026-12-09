@@ -1,29 +1,44 @@
-import { Volume2, VolumeX, Wrench, Map as MapIcon, Play } from 'lucide-react';
-import type { TrackDefinition } from '../game/types';
+import { Volume2, VolumeX, Wrench, Map as MapIcon, Play, Sun, Snowflake, Leaf, Flower2 } from 'lucide-react';
+import type { SeasonId, SeasonMode, TrackDefinition } from '../game/types';
 import { formatRaceTime, getTrackRecord } from '../game/storage';
 
 interface TitleOverlayProps {
   activeTrack: TrackDefinition;
+  seasonMode: SeasonMode;
+  activeSeason: SeasonId;
   muted: boolean;
   onStart: () => void;
   onOpenGarage: () => void;
   onOpenTracks: () => void;
+  onCycleSeason: () => void;
   onToggleMute: () => void;
 }
 
+const SEASON_META: Record<SeasonId, { label: string; Icon: typeof Sun; accent: string }> = {
+  spring: { label: 'Spring', Icon: Flower2, accent: '#ec4899' },
+  summer: { label: 'Summer', Icon: Sun, accent: '#d97706' },
+  fall: { label: 'Fall', Icon: Leaf, accent: '#c2410c' },
+  winter: { label: 'Winter', Icon: Snowflake, accent: '#0284c7' },
+};
+
 export function TitleOverlay({
   activeTrack,
+  seasonMode,
+  activeSeason,
   muted,
   onStart,
   onOpenGarage,
   onOpenTracks,
+  onCycleSeason,
   onToggleMute,
 }: TitleOverlayProps) {
   const record = getTrackRecord(activeTrack.id);
+  const seasonMeta = SEASON_META[activeSeason];
+  const SeasonIcon = seasonMeta.Icon;
 
   return (
     <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-6 md:p-10">
-      {/* Top Row: Title Lockup (left) + Mute Button (right) */}
+      {/* Top Row: Title Lockup (left) + Season & Mute Buttons (right) */}
       <div className="flex items-start justify-between gap-4">
         <div className="pointer-events-auto max-w-md">
           {/* Bespoke SVG Title Emblem */}
@@ -81,7 +96,7 @@ export function TitleOverlay({
           </div>
 
           <p className="text-sm md:text-base font-medium text-slate-800/90 mb-5 drop-shadow-[0_1px_2px_rgba(255,255,255,0.85)]">
-            Cozy low-poly time trials · {activeTrack.name}
+            Cozy low-poly time trials · {activeTrack.name} · {seasonMeta.label}
             {record.bestTime !== null ? ` · PB ${formatRaceTime(record.bestTime)}` : ''}
           </p>
 
@@ -126,17 +141,33 @@ export function TitleOverlay({
           </div>
         </div>
 
-        <button
-          type="button"
-          aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-          onClick={(e) => {
-            e.currentTarget.blur();
-            onToggleMute();
-          }}
-          className="pointer-events-auto w-11 h-11 rounded-xl bg-[#faf3e8]/95 hover:bg-white text-slate-800 border border-slate-900/10 shadow-sm flex items-center justify-center transition-colors cursor-pointer shrink-0"
-        >
-          {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
-        </button>
+        <div className="pointer-events-auto flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            data-testid="title-season-cycle"
+            aria-label={`Change season (currently ${seasonMeta.label})`}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onCycleSeason();
+            }}
+            className="h-11 px-3.5 rounded-xl bg-[#faf3e8]/95 hover:bg-white text-slate-800 border border-slate-900/10 shadow-sm flex items-center gap-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <SeasonIcon className="w-4 h-4" style={{ color: seasonMeta.accent }} />
+            <span>{seasonMode === 'auto' ? `${seasonMeta.label} · Auto` : seasonMeta.label}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onToggleMute();
+            }}
+            className="w-11 h-11 rounded-xl bg-[#faf3e8]/95 hover:bg-white text-slate-800 border border-slate-900/10 shadow-sm flex items-center justify-center transition-colors cursor-pointer shrink-0"
+          >
+            {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+          </button>
+        </div>
       </div>
 
       {/* Bottom Safe Margin: Single flat borderless control hint */}

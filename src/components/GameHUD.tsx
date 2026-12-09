@@ -9,10 +9,18 @@ import {
 } from 'lucide-react';
 import { formatDelta, formatRaceTime } from '../game/storage';
 import { buildSampledTrack } from '../game/tracks';
-import type { CameraMode, HudSnapshot, InputState, TrackDefinition } from '../game/types';
+import type { CameraMode, HudSnapshot, InputState, SeasonId, TrackDefinition } from '../game/types';
+
+const SEASON_LABELS: Record<SeasonId, string> = {
+  spring: 'Spring',
+  summer: 'Summer',
+  fall: 'Fall',
+  winter: 'Winter',
+};
 
 interface GameHUDProps {
   track: TrackDefinition;
+  season: SeasonId;
   snapshot: HudSnapshot;
   cameraMode: CameraMode;
   muted: boolean;
@@ -29,6 +37,7 @@ interface GameHUDProps {
 
 export function GameHUD({
   track,
+  season,
   snapshot,
   cameraMode,
   muted,
@@ -85,7 +94,7 @@ export function GameHUD({
         {/* Top-Left Cluster */}
         <div className="flex flex-col">
           <div className="text-xs font-semibold uppercase tracking-wider text-white/95 hud-text-stroke-sm">
-            {track.name} · Gold {formatRaceTime(track.medalTimes.gold)}
+            {track.name} · {SEASON_LABELS[season]} · Gold {formatRaceTime(track.medalTimes.gold)}
           </div>
           <div className="flex items-baseline gap-3 mt-0.5">
             <span

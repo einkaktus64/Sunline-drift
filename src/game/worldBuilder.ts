@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { SampledTrack, TrackDefinition } from './types';
+import type { SampledTrack, SeasonId, TrackTheme } from './types';
 
 export interface WorldBuildResult {
   group: THREE.Group;
@@ -8,8 +8,31 @@ export interface WorldBuildResult {
   themePalette: {
     skyColor: number;
     fogColor: number;
+    sunColor: number;
+    sunIntensity: number;
+    hemiSkyColor: number;
+    hemiGroundColor: number;
   };
   dispose: () => void;
+}
+
+interface PaletteSpec {
+  skyColor: number;
+  fogColor: number;
+  sunColor: number;
+  sunIntensity: number;
+  hemiSkyColor: number;
+  hemiGroundColor: number;
+  grassLow: THREE.Color;
+  grassHigh: THREE.Color;
+  treeFoliage1: THREE.Color;
+  treeFoliage2: THREE.Color;
+  trunkColor: number;
+  rockColor: THREE.Color;
+  curbHex: string;
+  curbHexNum: number;
+  treeShape: 'cone' | 'canopy';
+  waterMode: 'none' | 'ocean' | 'ice';
 }
 
 function createRoadTexture(maxAnisotropy: number): THREE.CanvasTexture {
@@ -18,11 +41,9 @@ function createRoadTexture(maxAnisotropy: number): THREE.CanvasTexture {
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
-  // Warm charcoal asphalt base
   ctx.fillStyle = '#333b48';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle asphalt grain
   for (let i = 0; i < 4500; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
@@ -31,12 +52,10 @@ function createRoadTexture(maxAnisotropy: number): THREE.CanvasTexture {
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // Outer shoulder white lines
   ctx.fillStyle = '#e8ecf2';
   ctx.fillRect(16, 0, 10, 512);
   ctx.fillRect(486, 0, 10, 512);
 
-  // Center dashed cozy ochre/cream racing line
   ctx.fillStyle = 'rgba(248, 240, 224, 0.65)';
   ctx.fillRect(251, 32, 10, 190);
   ctx.fillRect(251, 288, 10, 190);
@@ -49,12 +68,12 @@ function createRoadTexture(maxAnisotropy: number): THREE.CanvasTexture {
   return tex;
 }
 
-function createCurbTexture(maxAnisotropy: number): THREE.CanvasTexture {
+function createCurbTexture(maxAnisotropy: number, accentHex: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 64;
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#e85d44';
+  ctx.fillStyle = accentHex;
   ctx.fillRect(0, 0, 64, 128);
   ctx.fillStyle = '#faf3e8';
   ctx.fillRect(0, 128, 64, 128);
@@ -76,7 +95,6 @@ function createBoostTexture(maxAnisotropy: number): THREE.CanvasTexture {
   ctx.fillStyle = '#0f2926';
   ctx.fillRect(0, 0, 256, 256);
 
-  // Side accent rails
   ctx.fillStyle = '#14b8a6';
   ctx.fillRect(8, 0, 12, 256);
   ctx.fillRect(236, 0, 12, 256);
@@ -122,46 +140,252 @@ function createCheckerTexture(maxAnisotropy: number): THREE.CanvasTexture {
   return tex;
 }
 
-function getThemeColors(theme: TrackDefinition['theme']) {
+function getBaseThemeSpec(
+  theme: TrackTheme,
+  hasWater?: 'ocean' | 'ice'
+): PaletteSpec {
   switch (theme) {
+    case 'coastal':
+      return {
+        skyColor: 0xc2e9fb,
+        fogColor: 0xd0eefc,
+        sunColor: 0xfff5dc,
+        sunIntensity: 2.1,
+        hemiSkyColor: 0xdaf2ff,
+        hemiGroundColor: 0xc9b48d,
+        grassLow: new THREE.Color(0xe6cf9c),
+        grassHigh: new THREE.Color(0x63ad6a),
+        treeFoliage1: new THREE.Color(0x2f9160),
+        treeFoliage2: new THREE.Color(0x52b372),
+        trunkColor: 0x7c5a3f,
+        rockColor: new THREE.Color(0x9ea5a8),
+        curbHex: '#0d9488',
+        curbHexNum: 0x0d9488,
+        treeShape: 'canopy',
+        waterMode: hasWater ?? 'ocean',
+      };
     case 'terrace':
       return {
         skyColor: 0xf4d8b8,
         fogColor: 0xf0cfa8,
+        sunColor: 0xffe6bd,
+        sunIntensity: 2.1,
+        hemiSkyColor: 0xfae1c3,
+        hemiGroundColor: 0x9b6e49,
         grassLow: new THREE.Color(0xc28a56),
         grassHigh: new THREE.Color(0x9e633c),
         treeFoliage1: new THREE.Color(0x5b8a5a),
         treeFoliage2: new THREE.Color(0x7ca163),
+        trunkColor: 0x6b4f3a,
         rockColor: new THREE.Color(0xb07c59),
+        curbHex: '#e85d44',
+        curbHexNum: 0xe85d44,
+        treeShape: 'cone',
+        waterMode: 'none',
+      };
+    case 'autumn_forest':
+      return {
+        skyColor: 0xf5d9bc,
+        fogColor: 0xf2cfa9,
+        sunColor: 0xffe0b2,
+        sunIntensity: 1.95,
+        hemiSkyColor: 0xffe4c4,
+        hemiGroundColor: 0x875838,
+        grassLow: new THREE.Color(0xa67746),
+        grassHigh: new THREE.Color(0x7e4d30),
+        treeFoliage1: new THREE.Color(0xd9532f),
+        treeFoliage2: new THREE.Color(0xe89b25),
+        trunkColor: 0x5c3e2c,
+        rockColor: new THREE.Color(0x8c7b70),
+        curbHex: '#d97706',
+        curbHexNum: 0xd97706,
+        treeShape: 'canopy',
+        waterMode: 'none',
+      };
+    case 'glacier':
+      return {
+        skyColor: 0xd2e7f7,
+        fogColor: 0xdcecf9,
+        sunColor: 0xf0f7ff,
+        sunIntensity: 2.0,
+        hemiSkyColor: 0xe0f0ff,
+        hemiGroundColor: 0x93b1c9,
+        grassLow: new THREE.Color(0xeef6fc),
+        grassHigh: new THREE.Color(0xbcd1e3),
+        treeFoliage1: new THREE.Color(0x4f7f96),
+        treeFoliage2: new THREE.Color(0xb5d3e3),
+        trunkColor: 0x56463d,
+        rockColor: new THREE.Color(0x7b93ab),
+        curbHex: '#0284c7',
+        curbHexNum: 0x0284c7,
+        treeShape: 'cone',
+        waterMode: hasWater ?? 'ice',
+      };
+    case 'desert_mesa':
+      return {
+        skyColor: 0xf9cf9e,
+        fogColor: 0xf5c896,
+        sunColor: 0xffd79e,
+        sunIntensity: 2.15,
+        hemiSkyColor: 0xffe0b8,
+        hemiGroundColor: 0xa65c3a,
+        grassLow: new THREE.Color(0xd99b66),
+        grassHigh: new THREE.Color(0xb35c3b),
+        treeFoliage1: new THREE.Color(0x6b8749),
+        treeFoliage2: new THREE.Color(0x8ba152),
+        trunkColor: 0x6e4e37,
+        rockColor: new THREE.Color(0xba6b47),
+        curbHex: '#ea580c',
+        curbHexNum: 0xea580c,
+        treeShape: 'cone',
+        waterMode: 'none',
+      };
+    case 'sakura':
+      return {
+        skyColor: 0xe3ecfc,
+        fogColor: 0xebdffa,
+        sunColor: 0xfff0eb,
+        sunIntensity: 1.95,
+        hemiSkyColor: 0xf5e8ff,
+        hemiGroundColor: 0x6b8c58,
+        grassLow: new THREE.Color(0x83bf6d),
+        grassHigh: new THREE.Color(0x5d9452),
+        treeFoliage1: new THREE.Color(0xf48fb1),
+        treeFoliage2: new THREE.Color(0xfbcfe8),
+        trunkColor: 0x5c4238,
+        rockColor: new THREE.Color(0x8e939e),
+        curbHex: '#ec4899',
+        curbHexNum: 0xec4899,
+        treeShape: 'canopy',
+        waterMode: 'none',
       };
     case 'skyline':
       return {
         skyColor: 0xc8e1f5,
         fogColor: 0xd4e6f5,
+        sunColor: 0xfff3de,
+        sunIntensity: 2.0,
+        hemiSkyColor: 0xd6ebff,
+        hemiGroundColor: 0x738594,
         grassLow: new THREE.Color(0x74a38a),
         grassHigh: new THREE.Color(0xdce6f0),
         treeFoliage1: new THREE.Color(0x2f6b55),
         treeFoliage2: new THREE.Color(0x458068),
+        trunkColor: 0x5e4637,
         rockColor: new THREE.Color(0x8899aa),
+        curbHex: '#0ea5e9',
+        curbHexNum: 0x0ea5e9,
+        treeShape: 'cone',
+        waterMode: 'none',
       };
     case 'meadow':
     default:
       return {
         skyColor: 0xd9ecfa,
         fogColor: 0xd9ecfa,
+        sunColor: 0xfff0d4,
+        sunIntensity: 2.0,
+        hemiSkyColor: 0xd4ebff,
+        hemiGroundColor: 0x6f7d58,
         grassLow: new THREE.Color(0x74b362),
         grassHigh: new THREE.Color(0x5c964d),
         treeFoliage1: new THREE.Color(0x3e7d47),
         treeFoliage2: new THREE.Color(0x529954),
+        trunkColor: 0x6b4f3a,
         rockColor: new THREE.Color(0x8c969e),
+        curbHex: '#e85d44',
+        curbHexNum: 0xe85d44,
+        treeShape: 'cone',
+        waterMode: 'none',
       };
   }
+}
+
+function lerpHex(baseHex: number, targetHex: number, t: number): number {
+  const c = new THREE.Color(baseHex).lerp(new THREE.Color(targetHex), t);
+  return c.getHex();
+}
+
+function getThemeAndSeasonPalette(
+  theme: TrackTheme,
+  season: SeasonId,
+  hasWater?: 'ocean' | 'ice'
+): PaletteSpec {
+  const spec = getBaseThemeSpec(theme, hasWater);
+
+  if (season === 'spring') {
+    spec.skyColor = lerpHex(spec.skyColor, 0xdbeeff, 0.35);
+    spec.fogColor = lerpHex(spec.fogColor, 0xe4f1ff, 0.35);
+    spec.sunColor = lerpHex(spec.sunColor, 0xfff4e0, 0.5);
+    spec.grassLow.lerp(new THREE.Color(0x82c46c), 0.32);
+    spec.grassHigh.lerp(new THREE.Color(0x5e9c53), 0.32);
+    if (theme !== 'sakura') {
+      spec.treeFoliage1.lerp(new THREE.Color(0x53a358), 0.35);
+      spec.treeFoliage2.lerp(new THREE.Color(0xf4a8c0), theme === 'meadow' ? 0.38 : 0.16);
+    }
+    if (spec.waterMode === 'ice' && theme !== 'glacier') {
+      spec.waterMode = 'ocean';
+    }
+  } else if (season === 'summer') {
+    spec.skyColor = lerpHex(spec.skyColor, 0xbfe6ff, 0.35);
+    spec.fogColor = lerpHex(spec.fogColor, 0xd1eeff, 0.3);
+    spec.sunColor = 0xfff3cf;
+    spec.sunIntensity = 2.15;
+    spec.grassLow.lerp(new THREE.Color(0x8fc25b), theme === 'desert_mesa' ? 0.12 : 0.28);
+    spec.grassHigh.lerp(new THREE.Color(0x548c42), theme === 'desert_mesa' ? 0.12 : 0.25);
+    if (theme !== 'sakura') {
+      spec.treeFoliage1.lerp(new THREE.Color(0x2f8041), 0.32);
+      spec.treeFoliage2.lerp(new THREE.Color(0x5ca64e), 0.32);
+    }
+    if (theme === 'glacier') {
+      spec.waterMode = 'ocean';
+      spec.grassLow.lerp(new THREE.Color(0x91b8a3), 0.38);
+    }
+  } else if (season === 'fall') {
+    spec.skyColor = lerpHex(spec.skyColor, 0xf5d4b0, 0.55);
+    spec.fogColor = lerpHex(spec.fogColor, 0xf2cfa5, 0.55);
+    spec.sunColor = 0xffd7a3;
+    spec.sunIntensity = 1.95;
+    spec.hemiSkyColor = 0xffdfc2;
+    spec.hemiGroundColor = 0x8f5b38;
+    spec.grassLow.lerp(new THREE.Color(0xba7c45), 0.65);
+    spec.grassHigh.lerp(new THREE.Color(0x85492c), 0.62);
+    spec.treeFoliage1.lerp(new THREE.Color(0xd9532f), 0.72);
+    spec.treeFoliage2.lerp(new THREE.Color(0xeba32a), 0.75);
+    spec.rockColor.lerp(new THREE.Color(0x9c7b68), 0.4);
+    if (theme === 'meadow' || theme === 'terrace') {
+      spec.curbHex = '#d97706';
+      spec.curbHexNum = 0xd97706;
+    }
+  } else if (season === 'winter') {
+    spec.skyColor = lerpHex(spec.skyColor, 0xd8eaf8, 0.65);
+    spec.fogColor = lerpHex(spec.fogColor, 0xe1effa, 0.65);
+    spec.sunColor = 0xf2f7ff;
+    spec.sunIntensity = 1.92;
+    spec.hemiSkyColor = 0xe2f0ff;
+    spec.hemiGroundColor = 0x99aec2;
+    spec.grassLow.lerp(new THREE.Color(0xf0f6fc), 0.82);
+    spec.grassHigh.lerp(new THREE.Color(0xc4d4e3), 0.75);
+    spec.treeFoliage1.lerp(new THREE.Color(0x4a778c), 0.72);
+    spec.treeFoliage2.lerp(new THREE.Color(0xdbeaf5), 0.72);
+    spec.rockColor.lerp(new THREE.Color(0x8a9bad), 0.55);
+    if (spec.waterMode === 'ocean') {
+      spec.waterMode = 'ice';
+    }
+    if (theme === 'meadow' || theme === 'terrace') {
+      spec.curbHex = '#0284c7';
+      spec.curbHexNum = 0x0284c7;
+    }
+  }
+
+  return spec;
 }
 
 export function buildTrackWorld(
   sampled: SampledTrack,
   maxAnisotropy: number,
-  enableShadows: boolean
+  enableShadows: boolean,
+  season: SeasonId
 ): WorldBuildResult {
   const disposables: Array<{ dispose: () => void }> = [];
   const trackRes = <T extends { dispose: () => void }>(item: T): T => {
@@ -172,10 +396,14 @@ export function buildTrackWorld(
   const group = new THREE.Group();
   const clouds = new THREE.Group();
   const checkpointRings: THREE.Mesh[] = [];
-  const theme = getThemeColors(sampled.def.theme);
+  const palette = getThemeAndSeasonPalette(
+    sampled.def.theme,
+    season,
+    sampled.def.hasWater
+  );
 
   const roadTex = trackRes(createRoadTexture(maxAnisotropy));
-  const curbTex = trackRes(createCurbTexture(maxAnisotropy));
+  const curbTex = trackRes(createCurbTexture(maxAnisotropy, palette.curbHex));
   const boostTex = trackRes(createBoostTexture(maxAnisotropy));
   const checkerTex = trackRes(createCheckerTexture(maxAnisotropy));
 
@@ -241,7 +469,7 @@ export function buildTrackWorld(
   );
 
   const c1 = new THREE.Color(0xfaf3e8);
-  const c2 = new THREE.Color(0xe85d44);
+  const c2 = new THREE.Color(palette.curbHexNum);
 
   for (let i = 0; i < n; i++) {
     const s0 = samples[i];
@@ -268,7 +496,7 @@ export function buildTrackWorld(
     roadUvs.push(0, u0, 1, u0, 0, u1, 1, u1);
     roadIndices.push(rBase, rBase + 2, rBase + 1, rBase + 1, rBase + 2, rBase + 3);
 
-    // Underside Deck Skirt (-Y normal so elevated bridges look solid from below)
+    // Underside Deck Skirt (-Y normal)
     const uBase = wallVerts.length / 3;
     const underCol = new THREE.Color(0x475569);
     const leftBot0 = {
@@ -301,7 +529,6 @@ export function buildTrackWorld(
     for (let k = 0; k < 4; k++) wallColors.push(underCol.r, underCol.g, underCol.b);
     wallIndices.push(uBase, uBase + 1, uBase + 2, uBase + 1, uBase + 3, uBase + 2);
 
-    // Left & Right Curbs (flat slightly raised strip, +Y normal)
     for (const side of [-1, 1]) {
       const cBase = curbVerts.length / 3;
       const in0 = side * (hw0 - 0.1);
@@ -331,7 +558,6 @@ export function buildTrackWorld(
         curbIndices.push(cBase, cBase + 2, cBase + 1, cBase + 1, cBase + 2, cBase + 3);
       }
 
-      // Guardrail Outer Wall (inner face + outer face + top cap)
       const col = Math.floor(i / 2) % 2 === 0 ? c1 : c2;
       const gBase = wallVerts.length / 3;
       const wIn0 = side * (hw0 + 0.05);
@@ -379,7 +605,6 @@ export function buildTrackWorld(
       }
     }
 
-    // Boost Pad Strip overlay (+Y normal)
     if (s0.isBoost) {
       const bBase = boostVerts.length / 3;
       const bw0 = hw0 * 0.62;
@@ -432,7 +657,7 @@ export function buildTrackWorld(
     buildMesh(boostVerts, boostIndices, boostMat, boostUvs, undefined, false);
   }
 
-  // 2. Elevated Bridge Support Pillars (every 12 samples where y > 1.2)
+  // 2. Elevated Bridge Support Pillars
   const pillarPositions: Array<{ x: number; y: number; z: number }> = [];
   for (let i = 0; i < n; i += 10) {
     const s = samples[i];
@@ -453,7 +678,7 @@ export function buildTrackWorld(
     const pillarInst = new THREE.InstancedMesh(pillarGeo, pillarMat, pillarPositions.length);
     const dummy = new THREE.Object3D();
     pillarPositions.forEach((p, idx) => {
-      const h = Math.max(1, p.y + 2);
+      const h = Math.max(1, p.y + 3);
       dummy.position.set(p.x, p.y - h * 0.5 + 0.1, p.z);
       dummy.scale.set(1, h, 1);
       dummy.updateMatrix();
@@ -488,7 +713,6 @@ export function buildTrackWorld(
     const archGroup = new THREE.Group();
     archGroup.position.set(s.pos.x, s.pos.y, s.pos.z);
 
-    // Orient arch frame along track sample basis
     const mat4 = new THREE.Matrix4().makeBasis(
       new THREE.Vector3(s.right.x, s.right.y, s.right.z),
       new THREE.Vector3(s.normal.x, s.normal.y, s.normal.z),
@@ -516,7 +740,6 @@ export function buildTrackWorld(
     cross.castShadow = enableShadows;
     archGroup.add(cross);
 
-    // Glowing indicator strip on arch
     const stripGeo = trackRes(new THREE.BoxGeometry(spanHalf * 1.85, 0.26, 0.96));
     const stripMat = trackRes(
       new THREE.MeshStandardMaterial({
@@ -531,7 +754,6 @@ export function buildTrackWorld(
     archGroup.add(strip);
     checkpointRings.push(strip);
 
-    // Ground start/finish line stripe
     if (cpIdx === 0) {
       const lineGeo = trackRes(new THREE.PlaneGeometry(s.width - 0.4, 2.4));
       lineGeo.rotateX(-Math.PI / 2);
@@ -552,7 +774,28 @@ export function buildTrackWorld(
     group.add(archGroup);
   });
 
-  // 4. Rolling Low-Poly Terrain (flat near road corridors, rolling hills outside)
+  // 4. Rolling Low-Poly Terrain (plus ocean/glacier basin sculpting)
+  const hasWaterPlane = palette.waterMode !== 'none';
+  const waterY = palette.waterMode === 'ice' ? -0.6 : -0.8;
+
+  const evalTerrainHeight = (x: number, z: number, distToTrack: number) => {
+    const hillMask = THREE.MathUtils.smoothstep(distToTrack, 24, 95);
+    const distFromCenter = Math.hypot(x - 65, z - 10);
+    const rimMask = THREE.MathUtils.smoothstep(distFromCenter, 220, 480);
+
+    const wave =
+      Math.sin(x * 0.022) * Math.cos(z * 0.021) * 7.5 +
+      Math.sin(x * 0.055 + 1.2) * Math.sin(z * 0.048) * 3.0;
+
+    if (hasWaterPlane) {
+      // Depress basin floor between islands & under bridges so water shines cleanly
+      const islandRidge = Math.sin(x * 0.018 + 0.7) * Math.cos(z * 0.019 - 0.4) * 9.0;
+      return hillMask * (islandRidge - 1.5) + rimMask * 42.0 - 1.45;
+    }
+
+    return hillMask * (wave + 4.0) + rimMask * 38.0 - 0.35;
+  };
+
   const terrainGeo = trackRes(new THREE.PlaneGeometry(1100, 1100, 72, 72));
   terrainGeo.rotateX(-Math.PI / 2);
   const tPos = terrainGeo.attributes.position;
@@ -563,7 +806,6 @@ export function buildTrackWorld(
     const x = tPos.getX(i);
     const z = tPos.getZ(i);
 
-    // Distance to nearest track sample (subsampled every 4th for fast init)
     let minD2 = Infinity;
     for (let k = 0; k < n; k += 4) {
       const sp = samples[k].pos;
@@ -573,18 +815,11 @@ export function buildTrackWorld(
       if (d2 < minD2) minD2 = d2;
     }
     const distToTrack = Math.sqrt(minD2);
-    const hillMask = THREE.MathUtils.smoothstep(distToTrack, 24, 95);
-    const distFromCenter = Math.hypot(x - 65, z - 10);
-    const rimMask = THREE.MathUtils.smoothstep(distFromCenter, 220, 480);
-
-    const wave =
-      Math.sin(x * 0.022) * Math.cos(z * 0.021) * 7.5 +
-      Math.sin(x * 0.055 + 1.2) * Math.sin(z * 0.048) * 3.0;
-    const h = hillMask * (wave + 4.0) + rimMask * 38.0 - 0.35;
+    const h = evalTerrainHeight(x, z, distToTrack);
     tPos.setY(i, h);
 
     const colorBlend = THREE.MathUtils.clamp((h + 2) / 36, 0, 1);
-    tempColor.copy(theme.grassLow).lerp(theme.grassHigh, colorBlend);
+    tempColor.copy(palette.grassLow).lerp(palette.grassHigh, colorBlend);
     tColors[i * 3] = tempColor.r;
     tColors[i * 3 + 1] = tempColor.g;
     tColors[i * 3 + 2] = tempColor.b;
@@ -604,20 +839,42 @@ export function buildTrackWorld(
   terrainMesh.receiveShadow = enableShadows;
   group.add(terrainMesh);
 
-  // 5. Instanced Low-Poly Pine Trees & Rocks (placed clear of all road samples)
+  // Optional Ocean or Frozen Glacier Ice Sheet
+  if (hasWaterPlane) {
+    const waterGeo = trackRes(new THREE.PlaneGeometry(1100, 1100, 4, 4));
+    waterGeo.rotateX(-Math.PI / 2);
+    const isIce = palette.waterMode === 'ice';
+    const waterMat = trackRes(
+      new THREE.MeshStandardMaterial({
+        color: isIce ? 0xdbeafe : 0x2299b8,
+        emissive: isIce ? 0x1e3a5f : 0x064e63,
+        emissiveIntensity: isIce ? 0.14 : 0.12,
+        roughness: isIce ? 0.16 : 0.24,
+        metalness: isIce ? 0.12 : 0.18,
+        flatShading: true,
+        transparent: !isIce,
+        opacity: isIce ? 1 : 0.9,
+      })
+    );
+    const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    waterMesh.position.y = waterY;
+    waterMesh.receiveShadow = enableShadows;
+    group.add(waterMesh);
+  }
+
+  // 5. Instanced Low-Poly Trees & Rocks
   const treePositions: Array<{ x: number; y: number; z: number; scale: number; rot: number }> = [];
   const rockPositions: Array<{ x: number; y: number; z: number; scale: number; rot: number }> = [];
 
-  // Deterministic pseudo-random helper so scenery is identical across runs
   let seed = 1337 + sampled.def.id.length * 97;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
 
-  for (let attempt = 0; attempt < 650 && treePositions.length < 180; attempt++) {
-    const x = -160 + rand() * 440;
-    const z = -240 + rand() * 480;
+  for (let attempt = 0; attempt < 680 && treePositions.length < 185; attempt++) {
+    const x = -170 + rand() * 460;
+    const z = -250 + rand() * 500;
 
     let minD2 = Infinity;
     for (let k = 0; k < n; k += 2) {
@@ -629,15 +886,10 @@ export function buildTrackWorld(
     }
     if (minD2 < 18 * 18) continue;
 
-    // Approximate terrain height at x, z
     const distToTrack = Math.sqrt(minD2);
-    const hillMask = THREE.MathUtils.smoothstep(distToTrack, 24, 95);
-    const distFromCenter = Math.hypot(x - 65, z - 10);
-    const rimMask = THREE.MathUtils.smoothstep(distFromCenter, 220, 480);
-    const wave =
-      Math.sin(x * 0.022) * Math.cos(z * 0.021) * 7.5 +
-      Math.sin(x * 0.055 + 1.2) * Math.sin(z * 0.048) * 3.0;
-    const y = hillMask * (wave + 4.0) + rimMask * 38.0 - 0.35;
+    const y = evalTerrainHeight(x, z, distToTrack);
+    // Avoid spawning trees submerged in ocean/ice water
+    if (hasWaterPlane && y < waterY + 0.25) continue;
 
     if (attempt % 5 === 0 && rockPositions.length < 55) {
       rockPositions.push({
@@ -663,14 +915,24 @@ export function buildTrackWorld(
     trunkGeo.translate(0, 1.1, 0);
     const trunkMat = trackRes(
       new THREE.MeshStandardMaterial({
-        color: 0x6b4f3a,
+        color: palette.trunkColor,
         roughness: 0.9,
         flatShading: true,
       })
     );
 
-    const foliageGeo = trackRes(new THREE.ConeGeometry(2.1, 5.2, 7));
-    foliageGeo.translate(0, 4.4, 0);
+    const foliageGeo = trackRes(
+      palette.treeShape === 'canopy'
+        ? new THREE.DodecahedronGeometry(2.15, 0)
+        : new THREE.ConeGeometry(2.1, 5.2, 7)
+    );
+    if (palette.treeShape === 'canopy') {
+      foliageGeo.scale(1.12, 0.88, 1.12);
+      foliageGeo.translate(0, 3.8, 0);
+    } else {
+      foliageGeo.translate(0, 4.4, 0);
+    }
+
     const foliageMat = trackRes(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
@@ -692,7 +954,7 @@ export function buildTrackWorld(
       trunkInst.setMatrixAt(idx, dummy.matrix);
       foliageInst.setMatrixAt(idx, dummy.matrix);
 
-      col.copy(theme.treeFoliage1).lerp(theme.treeFoliage2, (idx % 7) / 6);
+      col.copy(palette.treeFoliage1).lerp(palette.treeFoliage2, (idx % 7) / 6);
       foliageInst.setColorAt(idx, col);
     });
 
@@ -729,7 +991,7 @@ export function buildTrackWorld(
       rockInst.setMatrixAt(idx, dummy.matrix);
 
       const shade = 0.88 + (idx % 5) * 0.05;
-      col.copy(theme.rockColor).multiplyScalar(shade);
+      col.copy(palette.rockColor).multiplyScalar(shade);
       rockInst.setColorAt(idx, col);
     });
     rockInst.instanceMatrix.needsUpdate = true;
@@ -740,10 +1002,10 @@ export function buildTrackWorld(
     group.add(rockInst);
   }
 
-  // 6. Cozy Drifting Low-Poly Cloud Clusters in the Sky
+  // 6. Cozy Drifting Low-Poly Cloud Clusters
   const cloudMat = trackRes(
     new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: season === 'fall' ? 0xfff3e6 : 0xffffff,
       roughness: 0.95,
       metalness: 0.0,
       flatShading: true,
@@ -774,8 +1036,12 @@ export function buildTrackWorld(
     clouds,
     checkpointRings,
     themePalette: {
-      skyColor: theme.skyColor,
-      fogColor: theme.fogColor,
+      skyColor: palette.skyColor,
+      fogColor: palette.fogColor,
+      sunColor: palette.sunColor,
+      sunIntensity: palette.sunIntensity,
+      hemiSkyColor: palette.hemiSkyColor,
+      hemiGroundColor: palette.hemiGroundColor,
     },
     dispose: () => {
       for (const d of disposables) {

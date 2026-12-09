@@ -10,8 +10,12 @@ import {
   getTrackRecord,
   loadCustomization,
   loadMutePreference,
+  loadSeasonMode,
+  loadSelectedTrackId,
   saveCustomization,
   saveMutePreference,
+  saveSeasonMode,
+  saveSelectedTrackId,
 } from './game/storage';
 import { TRACKS, getTrackById } from './game/tracks';
 import type {
@@ -20,6 +24,8 @@ import type {
   GameState,
   HudSnapshot,
   InputState,
+  SeasonId,
+  SeasonMode,
 } from './game/types';
 
 function shouldAutostart(): boolean {
@@ -30,11 +36,16 @@ function shouldAutostart(): boolean {
   }
 }
 
+const SEASON_CYCLE: SeasonMode[] = ['auto', 'spring', 'summer', 'fall', 'winter'];
+
 export default function App() {
   const [gameState, setGameState] = useState<GameState>(() =>
     shouldAutostart() ? 'playing' : 'title'
   );
-  const [trackId, setTrackId] = useState<string>(TRACKS[0].id);
+  const [trackId, setTrackId] = useState<string>(() =>
+    getTrackById(loadSelectedTrackId(TRACKS[0].id)).id
+  );
+  const [seasonMode, setSeasonMode] = useState<SeasonMode>(() => loadSeasonMode());
   const [customization, setCustomization] = useState<CarCustomization>(() =>
     loadCustomization()
   );
@@ -50,34 +61,38 @@ export default function App() {
   }>({ time: null, isNewBest: false, prevBest: null });
 
   const activeTrack = useMemo(() => getTrackById(trackId), [trackId]);
+  const activeSeason: SeasonId =
+    seasonMode === 'auto' ? activeTrack.defaultSeason : seasonMode;
 
-  const [hudSnapshot, setHudSnapshot] = useState<HudSnapshot>(() => ({
-    speedKmh: 0,
-    runTime: 0,
-    bestTime: getTrackRecord(TRACKS[0].id).bestTime,
-    currentLap: 1,
-    totalLaps: TRACKS[0].totalLaps,
-    checkpointsPassed: 0,
-    totalCheckpoints: TRACKS[0].checkpointCount,
-    driftCharge: 0,
-    isDrifting: false,
-    isBoosting: false,
-    grounded: true,
-    splitDelta: null,
-    splitTimestamp: 0,
-    carX: 0,
-    carZ: 0,
-    carYaw: 0,
-    ghostX: null,
-    ghostZ: null,
-  }));
+  const [hudSnapshot, setHudSnapshot] = useState<HudSnapshot>(() => {
+    const initialTrack = getTrackById(loadSelectedTrackId(TRACKS[0].id));
+    return {
+      speedKmh: 0,
+      runTime: 0,
+      bestTime: getTrackRecord(initialTrack.id).bestTime,
+      currentLap: 1,
+      totalLaps: initialTrack.totalLaps,
+      checkpointsPassed: 0,
+      totalCheckpoints: initialTrack.checkpointCount,
+      driftCharge: 0,
+      isDrifting: false,
+      isBoosting: false,
+      grounded: true,
+      splitDelta: null,
+      splitTimestamp: 0,
+      carX: 0,
+      carZ: 0,
+      carYaw: 0,
+      ghostX: null,
+      ghostZ: null,
+    };
+  });
 
   const controllerRef = useRef<GameControllerHandle | null>(null);
   const speedRef = useRef<HTMLSpanElement | null>(null);
   const timerRef = useRef<HTMLSpanElement | null>(null);
   const driftBarRef = useRef<HTMLDivElement | null>(null);
 
-  // Sync document.body.dataset.state cleanly
   useEffect(() => {
     document.body.dataset.state = gameState;
   }, [gameState]);
@@ -106,6 +121,20 @@ export default function App() {
   const handleCustomizationChange = useCallback((next: CarCustomization) => {
     setCustomization(next);
     saveCustomization(next);
+  }, []);
+
+  const handleSelectSeasonMode = useCallback((mode: SeasonMode) => {
+    setSeasonMode(mode);
+    saveSeasonMode(mode);
+  }, []);
+
+  const handleCycleSeason = useCallback(() => {
+    setSeasonMode((prev) => {
+      const idx = SEASON_CYCLE.indexOf(prev);
+      const next = SEASON_CYCLE[(idx + 1) % SEASON_CYCLE.length];
+      saveSeasonMode(next);
+      return next;
+    });
   }, []);
 
   const handleToggleMute = useCallback(() => {
@@ -155,6 +184,7 @@ export default function App() {
 
   const handleSelectTrack = useCallback((id: string, andStart = false) => {
     setTrackId(id);
+    saveSelectedTrackId(id);
     setTracksOpen(false);
     if (andStart) {
       setGarageOpen(false);
@@ -166,6 +196,7 @@ export default function App() {
     const idx = TRACKS.findIndex((t) => t.id === trackId);
     const next = TRACKS[(idx + 1) % TRACKS.length];
     setTrackId(next.id);
+    saveSelectedTrackId(next.id);
     setGameState('playing');
   }, [trackId]);
 
@@ -178,6 +209,7 @@ export default function App() {
       <GameCanvas
         gameState={gameState}
         trackId={trackId}
+        season={activeSeason}
         customization={customization}
         cameraMode={cameraMode}
         garageOpen={garageOpen}
@@ -195,6 +227,8 @@ export default function App() {
       {gameState === 'title' && !garageOpen && (
         <TitleOverlay
           activeTrack={activeTrack}
+          seasonMode={seasonMode}
+          activeSeason={activeSeason}
           muted={muted}
           onStart={handleStartFromTitle}
           onOpenGarage={() => {
@@ -205,6 +239,7 @@ export default function App() {
             setGarageOpen(false);
             setTracksOpen(true);
           }}
+          onCycleSeason={handleCycleSeason}
           onToggleMute={handleToggleMute}
         />
       )}
@@ -212,6 +247,7 @@ export default function App() {
       {gameState === 'playing' && (
         <GameHUD
           track={activeTrack}
+          season={activeSeason}
           snapshot={hudSnapshot}
           cameraMode={cameraMode}
           muted={muted}
@@ -233,6 +269,7 @@ export default function App() {
           <StatusModal
             mode={gameState}
             track={activeTrack}
+            season={activeSeason}
             finishTime={finishResult.time}
             prevBest={finishResult.prevBest}
             isNewBest={finishResult.isNewBest}
@@ -259,7 +296,9 @@ export default function App() {
       {tracksOpen && (
         <TrackSelector
           activeTrackId={trackId}
+          seasonMode={seasonMode}
           onSelectTrack={handleSelectTrack}
+          onSelectSeasonMode={handleSelectSeasonMode}
           onClose={() => setTracksOpen(false)}
         />
       )}

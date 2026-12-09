@@ -34,12 +34,27 @@ export interface TrackBoostZone {
   power: number;
 }
 
+export type SeasonId = 'spring' | 'summer' | 'fall' | 'winter';
+export type SeasonMode = 'auto' | SeasonId;
+
+export type TrackTheme =
+  | 'meadow'
+  | 'terrace'
+  | 'skyline'
+  | 'coastal'
+  | 'autumn_forest'
+  | 'glacier'
+  | 'desert_mesa'
+  | 'sakura';
+
 export interface TrackDefinition {
   id: string;
   name: string;
   subtitle: string;
-  difficulty: 'Chill' | 'Technical' | 'Alpine';
-  theme: 'meadow' | 'terrace' | 'skyline';
+  difficulty: 'Chill' | 'Technical' | 'High-Speed' | 'Alpine';
+  theme: TrackTheme;
+  defaultSeason: SeasonId;
+  hasWater?: 'ocean' | 'ice';
   totalLaps: number;
   roadWidth: number;
   checkpointCount: number;

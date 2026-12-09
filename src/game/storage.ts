@@ -32,6 +32,8 @@ export const ACCENT_SWATCHES = [
 const CUSTOMIZATION_KEY = 'sunline_drift_customization_v1';
 const RECORDS_KEY = 'sunline_drift_records_v1';
 const MUTE_KEY = 'sunline_drift_muted_v1';
+const SEASON_KEY = 'sunline_drift_season_v1';
+const TRACK_KEY = 'sunline_drift_track_v1';
 
 export function loadCustomization(): CarCustomization {
   try {
@@ -94,6 +96,46 @@ export function saveMutePreference(muted: boolean): void {
   try {
     if (typeof localStorage === 'undefined') return;
     localStorage.setItem(MUTE_KEY, muted ? 'true' : 'false');
+  } catch {
+    // ignore
+  }
+}
+
+export function loadSeasonMode(): 'auto' | 'spring' | 'summer' | 'fall' | 'winter' {
+  try {
+    if (typeof localStorage === 'undefined') return 'auto';
+    const v = localStorage.getItem(SEASON_KEY);
+    if (v === 'spring' || v === 'summer' || v === 'fall' || v === 'winter' || v === 'auto') {
+      return v;
+    }
+    return 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+export function saveSeasonMode(mode: 'auto' | 'spring' | 'summer' | 'fall' | 'winter'): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(SEASON_KEY, mode);
+  } catch {
+    // ignore
+  }
+}
+
+export function loadSelectedTrackId(fallbackId: string): string {
+  try {
+    if (typeof localStorage === 'undefined') return fallbackId;
+    return localStorage.getItem(TRACK_KEY) || fallbackId;
+  } catch {
+    return fallbackId;
+  }
+}
+
+export function saveSelectedTrackId(id: string): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(TRACK_KEY, id);
   } catch {
     // ignore
   }

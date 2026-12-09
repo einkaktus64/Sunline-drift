@@ -1,10 +1,18 @@
 import { ArrowRight, Play, RotateCcw, Trophy, Wrench, Map as MapIcon } from 'lucide-react';
 import { computeMedal, formatDelta, formatRaceTime } from '../game/storage';
-import type { GameState, MedalTier, TrackDefinition } from '../game/types';
+import type { GameState, MedalTier, SeasonId, TrackDefinition } from '../game/types';
+
+const SEASON_LABELS: Record<SeasonId, string> = {
+  spring: 'Spring',
+  summer: 'Summer',
+  fall: 'Fall',
+  winter: 'Winter',
+};
 
 interface StatusModalProps {
   mode: Extract<GameState, 'paused' | 'gameover'>;
   track: TrackDefinition;
+  season: SeasonId;
   finishTime: number | null;
   prevBest: number | null;
   isNewBest: boolean;
@@ -27,6 +35,7 @@ const MEDAL_LABELS: Record<MedalTier, { name: string; color: string; bg: string 
 export function StatusModal({
   mode,
   track,
+  season,
   finishTime,
   prevBest,
   isNewBest,
@@ -50,7 +59,7 @@ export function StatusModal({
         {mode === 'paused' ? (
           <>
             <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              {track.name}
+              {track.name} · {SEASON_LABELS[season]}
             </div>
             <h2 className="font-display font-bold text-2xl text-slate-900 mt-1 mb-5">
               Paused
@@ -108,7 +117,7 @@ export function StatusModal({
           <>
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                {track.name}
+                {track.name} · {SEASON_LABELS[season]}
               </span>
               <span
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold"

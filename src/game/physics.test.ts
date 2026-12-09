@@ -16,16 +16,51 @@ const NO_INPUT: InputState = {
   drift: false,
 };
 
-test('sampled track has continuous non-NaN frames and ordered checkpoints', () => {
+test('all 8 tracks cover 8 themes, 4 seasons, clean loops, and non-overlapping road corridors', () => {
+  assert.equal(TRACKS.length, 8);
+  const themes = new Set(TRACKS.map((t) => t.theme));
+  const seasons = new Set(TRACKS.map((t) => t.defaultSeason));
+  assert.equal(themes.size, 8);
+  assert.equal(seasons.size, 4);
+
   for (const def of TRACKS) {
     const sampled = buildSampledTrack(def, 360);
     assert.equal(sampled.samples.length, 360);
     assert.ok(sampled.totalLength > 300, `${def.id} should be >300m long`);
     assert.equal(sampled.checkpointSampleIndices.length, def.checkpointCount + 1);
+
     for (const s of sampled.samples) {
       assert.ok(Number.isFinite(s.pos.x) && Number.isFinite(s.pos.y) && Number.isFinite(s.pos.z));
-      assert.ok(s.width >= 13, 'track must be wide enough for cozy driving');
+      assert.ok(s.width >= 13, `${def.id} must be wide enough for cozy driving`);
+      if (def.hasWater) {
+        assert.ok(s.pos.y >= 1.2, `${def.id} road (${s.pos.y}) must stay above water plane`);
+      }
     }
+
+    // Check non-adjacent sample clearance so road loops never collide laterally at same height
+    for (let i = 0; i < 360; i += 3) {
+      const a = sampled.samples[i];
+      for (let j = i + 28; j < 360; j += 3) {
+        const ringDist = Math.min(j - i, 360 - (j - i));
+        if (ringDist < 28) continue;
+        const b = sampled.samples[j];
+        const xzDist = Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
+        const minClear = (a.width + b.width) * 0.5 + 4;
+        if (xzDist < minClear) {
+          assert.ok(
+            Math.abs(a.pos.y - b.pos.y) >= 8.0,
+            `${def.id} overlaps at samples ${i} & ${j} (xzDist=${xzDist.toFixed(1)}, dy=${Math.abs(a.pos.y - b.pos.y).toFixed(1)})`
+          );
+        }
+      }
+    }
+
+    // Verify clean forward acceleration launch on opening straight
+    const car = createInitialCarState(sampled);
+    for (let i = 0; i < 60; i++) {
+      stepCarPhysics(car, { ...NO_INPUT, throttle: true }, sampled, 'balanced', 1 / 60, [], true);
+    }
+    assert.ok(car.speed > 26 && car.onRoad, `${def.id} should launch cleanly along opening road`);
   }
 });
 

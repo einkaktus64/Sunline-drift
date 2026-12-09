@@ -20,6 +20,7 @@ import type {
   HudSnapshot,
   InputState,
   SampledTrack,
+  SeasonId,
 } from '../game/types';
 import { buildTrackWorld, type WorldBuildResult } from '../game/worldBuilder';
 
@@ -32,6 +33,7 @@ export interface GameControllerHandle {
 interface GameCanvasProps {
   gameState: GameState;
   trackId: string;
+  season: SeasonId;
   customization: CarCustomization;
   cameraMode: CameraMode;
   garageOpen: boolean;
@@ -56,6 +58,7 @@ const _carEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 export function GameCanvas({
   gameState,
   trackId,
+  season,
   customization,
   cameraMode,
   garageOpen,
@@ -75,6 +78,7 @@ export function GameCanvas({
   const stateRef = useRef({
     gameState,
     trackId,
+    season,
     customization,
     cameraMode,
     garageOpen,
@@ -92,6 +96,7 @@ export function GameCanvas({
     stateRef.current = {
       gameState,
       trackId,
+      season,
       customization,
       cameraMode,
       garageOpen,
@@ -108,7 +113,7 @@ export function GameCanvas({
 
   // Mutable simulation refs for rebuild-on-change
   const simRef = useRef<{
-    rebuildTrack?: (id: string) => void;
+    rebuildWorld?: (id: string, season: SeasonId) => void;
     rebuildCar?: (c: CarCustomization) => void;
     restartRun?: () => void;
     respawnCp?: () => void;
@@ -129,8 +134,8 @@ export function GameCanvas({
   }, [muted]);
 
   useEffect(() => {
-    simRef.current.rebuildTrack?.(trackId);
-  }, [trackId]);
+    simRef.current.rebuildWorld?.(trackId, season);
+  }, [trackId, season]);
 
   useEffect(() => {
     simRef.current.rebuildCar?.(customization);
@@ -237,18 +242,27 @@ export function GameCanvas({
 
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    const mountWorld = (id: string) => {
+    let mountedTrackId = stateRef.current.trackId;
+    let mountedSeason: SeasonId = stateRef.current.season;
+
+    const mountWorld = (id: string, targetSeason: SeasonId) => {
       if (currentWorld) {
         scene.remove(currentWorld.group);
         currentWorld.dispose();
         currentWorld = null;
       }
+      mountedTrackId = id;
+      mountedSeason = targetSeason;
       currentTrack = buildSampledTrack(getTrackById(id));
       record = getTrackRecord(currentTrack.def.id);
-      currentWorld = buildTrackWorld(currentTrack, maxAniso, !isSoftwareGl);
+      currentWorld = buildTrackWorld(currentTrack, maxAniso, !isSoftwareGl, targetSeason);
       scene.add(currentWorld.group);
       scene.background = new THREE.Color(currentWorld.themePalette.skyColor);
       scene.fog = new THREE.FogExp2(currentWorld.themePalette.fogColor, 0.0022);
+      sunLight.color.setHex(currentWorld.themePalette.sunColor);
+      sunLight.intensity = currentWorld.themePalette.sunIntensity;
+      hemiLight.color.setHex(currentWorld.themePalette.hemiSkyColor);
+      hemiLight.groundColor.setHex(currentWorld.themePalette.hemiGroundColor);
     };
 
     const mountCars = (custom: CarCustomization) => {
@@ -287,9 +301,14 @@ export function GameCanvas({
       audio.playImpact(0.25);
     };
 
-    simRef.current.rebuildTrack = (id: string) => {
-      mountWorld(id);
-      resetRun();
+    simRef.current.rebuildWorld = (id: string, targetSeason: SeasonId) => {
+      const trackChanged = id !== mountedTrackId;
+      if (trackChanged || targetSeason !== mountedSeason) {
+        mountWorld(id, targetSeason);
+      }
+      if (trackChanged) {
+        resetRun();
+      }
     };
     simRef.current.rebuildCar = (c: CarCustomization) => {
       mountCars(c);
@@ -306,7 +325,7 @@ export function GameCanvas({
       },
     };
 
-    mountWorld(stateRef.current.trackId);
+    mountWorld(stateRef.current.trackId, stateRef.current.season);
     mountCars(stateRef.current.customization);
 
     if (!isSoftwareGl) {
@@ -522,6 +541,7 @@ export function GameCanvas({
     let titleAngle = 0.55;
     let hudSyncAccum = 0;
     let particleAccum = 0;
+    let weatherAccum = 0;
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -775,6 +795,70 @@ export function GameCanvas({
         }
       } else {
         audio.updateContinuous(0, false, false);
+      }
+
+      // Subtle seasonal ambient weather particles (snow, autumn leaves, spring blossoms, summer motes)
+      if (gs === 'playing' || gs === 'title') {
+        weatherAccum += dt;
+        if (weatherAccum >= 0.085) {
+          weatherAccum = 0;
+          const activeSeason = stateRef.current.season;
+          const fwdX = Math.sin(carState.yaw);
+          const fwdZ = Math.cos(carState.yaw);
+          const spawnX = carState.pos.x + fwdX * (8 + Math.random() * 26) + (Math.random() - 0.5) * 32;
+          const spawnY = carState.pos.y + 7 + Math.random() * 9;
+          const spawnZ = carState.pos.z + fwdZ * (8 + Math.random() * 26) + (Math.random() - 0.5) * 32;
+          if (activeSeason === 'winter') {
+            particles.emit(
+              spawnX,
+              spawnY,
+              spawnZ,
+              (Math.random() - 0.5) * 1.4,
+              -2.2 - Math.random() * 1.4,
+              (Math.random() - 0.5) * 1.4,
+              0.45 + Math.random() * 0.3,
+              2.6,
+              0xf8fafc
+            );
+          } else if (activeSeason === 'fall') {
+            const leafCols = [0xd9532f, 0xeba32a, 0xc2410c];
+            particles.emit(
+              spawnX,
+              spawnY,
+              spawnZ,
+              1.1 + (Math.random() - 0.5) * 1.6,
+              -1.6 - Math.random() * 1.1,
+              (Math.random() - 0.5) * 1.6,
+              0.55 + Math.random() * 0.25,
+              2.4,
+              leafCols[Math.floor(Math.random() * leafCols.length)]
+            );
+          } else if (activeSeason === 'spring') {
+            particles.emit(
+              spawnX,
+              spawnY,
+              spawnZ,
+              0.8 + (Math.random() - 0.5) * 1.3,
+              -1.3 - Math.random() * 0.9,
+              (Math.random() - 0.5) * 1.3,
+              0.42 + Math.random() * 0.22,
+              2.4,
+              currentTrack.def.theme === 'sakura' ? 0xf9a8d4 : 0xfce7f3
+            );
+          } else {
+            particles.emit(
+              spawnX,
+              carState.pos.y + 1.5 + Math.random() * 5,
+              spawnZ,
+              (Math.random() - 0.5) * 0.8,
+              0.25 + Math.random() * 0.35,
+              (Math.random() - 0.5) * 0.8,
+              0.28 + Math.random() * 0.16,
+              1.8,
+              0xfef08a
+            );
+          }
+        }
       }
 
       if (splitShowTimer > 0) {
