@@ -1,0 +1,6 @@
+{
+  "name": "Sunline Drift",
+  "description": "A cozy low-poly 3D time-trial racing game with Trackmania-style smooth handling, ghost runs, and car customization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
